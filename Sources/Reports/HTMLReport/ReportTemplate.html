@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Swift Project Dependency Report</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+    body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; margin: 0; padding: 0; background: #f9f9f9; color: #333; }
+    header { padding: 1rem 2rem; background: #4a90e2; color: white; }
+    h1 { margin: 0; font-size: 2rem; }
+    section { padding: 2rem; }
+    .graph-container { width: 100%; height: 500px; border: 1px solid #ccc; background: white; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { padding: 0.5rem 1rem; border: 1px solid #ccc; text-align: left; }
+    th { background: #e1f0ff; }
+    .unused { background: #ffe1e1; }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>Swift Project Dependency Report</h1>
+    <p id="scanDate"></p>
+</header>
+
+<section id="summary">
+    <h2>Project Summary</h2>
+    <ul>
+        <li>Total Classes: <span id="totalClasses"></span></li>
+        <li>Total Dependencies: <span id="totalDependencies"></span></li>
+        <li>Total Unused Variables: <span id="totalUnused"></span></li>
+    </ul>
+</section>
+
+<section id="dependencyGraph">
+    <h2>Dependency Graph</h2>
+    <div class="graph-container">
+        <svg width="100%" height="100%"></svg>
+    </div>
+</section>
+
+<section id="classTable">
+    <h2>Class Details</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Class Name</th>
+                <th>Superclass</th>
+                <th>Properties</th>
+                <th>Methods</th>
+                <th>Dependencies</th>
+                <th>Unused Variables</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+    </table>
+</section>
+
+<script>
+const reports = __REPORT_JSON__;
+
+// Summary
+document.getElementById("scanDate").textContent = new Date().toLocaleString();
+document.getElementById("totalClasses").textContent = reports.length;
+document.getElementById("totalDependencies").textContent = reports.reduce((acc, r) => acc + r.dependencies.length, 0);
+document.getElementById("totalUnused").textContent = reports.reduce((acc, r) => acc + r.unusedVariables.length, 0);
+
+// Populate Table
+const tbody = document.getElementById("tableBody");
+reports.forEach(r => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+        <td>${r.className}</td>
+        <td>${r.superClass || "-"}</td>
+        <td>${r.propertyCount}</td>
+        <td>${r.methodCount}</td>
+        <td>${r.dependencies.length}</td>
+        <td class="${r.unusedVariables.length > 0 ? 'unused' : ''}">${r.unusedVariables.join(", ") || "-"}</td>
+    `;
+    tbody.appendChild(tr);
+});
+
+// Dependency Graph
+const graph = {
+    nodes: reports.map(r => ({id: r.className, label: r.className})),
+    edges: reports.flatMap(r => r.dependencies.map(d => ({from: r.className, to: d})))
+};
+
+const svg = d3.select(".graph-container svg");
+const width = +svg.attr("width"), height = +svg.attr("height");
+const simulation = d3.forceSimulation(graph.nodes)
+    .force("link", d3.forceLink(graph.edges).id(d => d.id).distance(100))
+    .force("charge", d3.forceManyBody().strength(-300))
+    .force("center", d3.forceCenter(width / 2, height / 2));
+
+const link = svg.append("g")
+    .selectAll("line")
+    .data(graph.edges)
+    .join("line")
+    .attr("stroke", "#999")
+    .attr("stroke-opacity", 0.6);
+
+const node = svg.append("g")
+    .selectAll("g")
+    .data(graph.nodes)
+    .join("g");
+
+node.append("circle")
+    .attr("r", 20)
+    .attr("fill", "#4a90e2");
+
+node.append("text")
+    .text(d => d.label)
+    .attr("x", 25)
+    .attr("y", 5)
+    .style("font-size", "12px");
+
+simulation.on("tick", () => {
+    link
+        .attr("x1", d => d.source.x)
+        .attr("y1", d => d.source.y)
+        .attr("x2", d => d.target.x)
+        .attr("y2", d => d.target.y);
+    node.attr("transform", d => `translate(${d.x},${d.y})`);
+});
+
+svg.call(d3.zoom().scaleExtent([0.5,5])
+    .on("zoom", (event) => svg.selectAll("g, line").attr("transform", event.transform)));
+</script>
+
+</body>
+</html>
