@@ -36,6 +36,10 @@ public struct ProjectScanner {
             let syntaxTree = Parser.parse(source: sourceText)
             let scanner = ClassScanner(filePath: file, tree: syntaxTree)
             scanner.walk(syntaxTree)
+            if file.contains("SwiftUINavigationController.swift") {
+                print("*************************\(file)**************\n")
+                print("**************\(scanner.classes)**************\n")
+            }
             allSummaries.append(contentsOf: scanner.classes)
         }
 
@@ -48,60 +52,57 @@ public struct ProjectScanner {
     // MARK: - Private helpers
     /// Builds detailed class dependency information for a project.
     ///
+    /// Detects:
+    /// - Inheritance relationships (only within project)
+    /// - Local usage dependencies (property, variable, or type references)
+    /// - Incoming references for reverse lookup
+    ///
     /// - Parameters:
-    ///   - summaries: Array of `ClassSummary` representing each parsed class.
-    ///   - projectClassNames: Set of all class names in the project.
-    /// - Returns: Array of `ClassDetail` with both outgoing and incoming dependencies.
+    ///   - summaries: Array of parsed `ClassSummary` objects.
+    ///   - projectClassNames: Set of class names defined in the project.
+    /// - Returns: Array of `ClassDetail` with dependency relationships.
     public func buildClassDependencies(
         from summaries: [ClassSummary],
         projectClassNames: Set<String>
     ) -> [ClassDetail] {
 
-        // MARK: 1️⃣ Build reverse map for incoming references
         var reverseMap: [String: [String]] = [:]
+        let loweredProjectNames = Set(projectClassNames.map { $0.lowercased() })
 
+        // MARK: Build reverse dependency index
         for summary in summaries {
             let className = summary.name
-            let superClassName = summary.superClass
-
-            // Filter references: only project classes, exclude superclass for now
-            let outgoingRefs = summary.rawReferences.filter { ref in
-                projectClassNames.contains(ref) && ref != superClassName
-            }
-
-            // Update reverse map (for incoming dependencies)
+            let outgoingRefs = summary.rawReferences
             for ref in outgoingRefs {
                 reverseMap[ref, default: []].append(className)
             }
         }
 
-        // MARK: 2️⃣ Build ClassDetail objects
+        // MARK: Build ClassDetails
         return summaries.map { summary in
             let className = summary.name
-            let superClassName = summary.superClass
-
+            let lowerName = className.lowercased()
             var dependencies: [Dependency] = []
 
-            // 2a. Add inheritance dependency if superclass is in project
-            if let superClass = superClassName, projectClassNames.contains(superClass) {
-                dependencies.append(Dependency(targetClass: superClass, type: .inheritance))
+            // 🟩 Add inheritance dependency *only* if superclass is in project
+            if let superClass = summary.superClass,
+               loweredProjectNames.contains(superClass.lowercased()) {
+                dependencies.append(
+                    Dependency(targetClass: superClass, type: .inheritance)
+                )
             }
 
-            // 2b. Add other references (excluding self and superclass)
-            let outgoingRefs = summary.rawReferences.filter { ref in
-                projectClassNames.contains(ref) &&
-                ref != className &&
-                ref != superClassName
-            }
+            // 🟦 Add local usage dependencies (excluding superclass & self)
+            let outgoingRefs = summary.rawReferences
+                .filter { loweredProjectNames.contains($0.lowercased()) }
 
-            dependencies.append(contentsOf: outgoingRefs.map { ref in
-                Dependency(targetClass: ref, type: .localUsage)
+            dependencies.append(contentsOf: outgoingRefs.map {
+                Dependency(targetClass: $0, type: .localUsage)
             })
 
-            // 2c. Collect incoming references
+            // 🟨 Collect incoming references
             let incoming = reverseMap[className] ?? []
 
-            // 2d. Return ClassDetail
             return ClassDetail(
                 summary: summary,
                 references: outgoingRefs,

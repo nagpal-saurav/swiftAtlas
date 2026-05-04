@@ -39,22 +39,25 @@ public final class PrintReportGenerator: ReportGenerator {
         let fileWidth = input.map { ($0.filePath as NSString).lastPathComponent.count }.max() ?? 4
         
         let header = [ "Class".padded(to: nameWidth),
-            "File".padded(to: fileWidth),
+                       "FileName".padded(to: fileWidth),
+            "SuperClass".padded(to: nameWidth),
             "Dependency"
         ].joined(separator: "  ")
         print(header)
         print(String(repeating: "-", count: header.count))
         
         for classReport in input {
-            let fileName  = (classReport.filePath as NSString).lastPathComponent
-            let superClass   = "\(String(describing: classReport.superClass))"
+            let superClass   = classReport.superClass ?? "NA"
             let paddedName = classReport.className.padded(to: nameWidth)
-            let paddedFile = fileName.padded(to: fileWidth)
+            let paddedSuperClass = superClass.padded(to: nameWidth)
+            let fileName  = (classReport.filePath as NSString).lastPathComponent
+            let paddedFileName = fileName.padded(to: fileWidth)
             // Format dependencies into single-line text
-            let dependencies = classReport.dependencies.map { dep in
-                "\(dep.type.rawValue): \(dep.targetClass)"
+            let classDependencies = classReport.dependencies.filter { $0.type != .inheritance }
+            let dependencies = classDependencies.map { dep in
+                return "\(dep.type.rawValue): \(dep.targetClass)"
             }.joined(separator: ", ")
-            print("\(paddedName)  \(paddedFile)  \(superClass)  \(dependencies)")
+            print("\(paddedName)  \(paddedFileName) \(paddedSuperClass)  \(dependencies)")
         }
     }
 }
